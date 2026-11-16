@@ -14,6 +14,8 @@ public static class PetVisualStateCatalog
             [PetVisualState.WiltB] = "pet_wilt_b.png",
             [PetVisualState.Weeds] = "pet_weeds.png",
             [PetVisualState.Bloom] = "pet_bloom.png",
+            [PetVisualState.Sleep] = "pet_sleep.png",
+            [PetVisualState.Water] = "pet_water.png",
         };
 
     public static string FileNameFor(PetVisualState state) => FileNames[state];

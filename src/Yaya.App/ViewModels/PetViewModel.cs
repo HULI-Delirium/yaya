@@ -30,6 +30,8 @@ public partial class PetViewModel : ObservableObject, IDisposable
     private bool _isTransitioning;
     private bool _alert;
     private bool _relaxed;
+    private bool _night;
+    private PomodoroPhase _pomodoroPhase = PomodoroPhase.None;
     private DateTimeOffset? _distractedSince;
 
     /// <summary>当前姿态 VisualState（Healthy / Wilted / Weeds / Bloom）。</summary>
@@ -47,6 +49,13 @@ public partial class PetViewModel : ObservableObject, IDisposable
     /// <summary>后层图（旧姿态图，交叉淡化的退场层）。</summary>
     [ObservableProperty]
     private ImageSource _petBackImage;
+
+    /// <summary>覆盖层：夜间睡姿 / 番茄休息浇水；不改姿态组，只盖在当前图之上。</summary>
+    [ObservableProperty]
+    private ImageSource? _overlayImage;
+
+    [ObservableProperty]
+    private bool _isOverlayVisible;
 
     [ObservableProperty]
     private bool _nudgeVisible;
@@ -79,6 +88,7 @@ public partial class PetViewModel : ObservableObject, IDisposable
     private readonly DispatcherTimer _bloomTimer;
     private readonly DispatcherTimer _nudgeAutoCloseTimer;
     private readonly DispatcherTimer _suggestionAutoCloseTimer;
+    private readonly DispatcherTimer _nightTimer;
     private Action? _onAcceptSuggestion;
 
     public PetViewModel(PetAssets assets, Action<string> onMarkValid, Action<string> onMarkEscape)
@@ -86,6 +96,7 @@ public partial class PetViewModel : ObservableObject, IDisposable
         _assets = assets;
         _onMarkValid = onMarkValid;
         _onMarkEscape = onMarkEscape;
+        _night = IsNightNow();
 
         PetImage = assets.Get(PetVisualState.Healthy);
         PetBackImage = assets.Get(PetVisualState.Healthy);
@@ -120,6 +131,11 @@ public partial class PetViewModel : ObservableObject, IDisposable
             IsSuggestionVisible = false;
             _onAcceptSuggestion = null;
         };
+        // 跨 23:00/7:00 时自动换睡姿；1 分钟粒度足够，且不引入后台线程
+        _nightTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
+        _nightTimer.Tick += (_, _) => SetNightMode(IsNightNow());
+        _nightTimer.Start();
+        UpdateOverlay();
     }
 
     /// <summary>状态机迁移入口（App 订阅 MonitoringLoop 后转发）。Uncertain 不触发姿态变化。</summary>
@@ -128,6 +144,7 @@ public partial class PetViewModel : ObservableObject, IDisposable
         // 心情与姿态正交：Alert 只跟状态机走，Relaxed 只跟番茄钟走，互不改写对方
         _alert = transition.To == FocusState.Distracted;
         UpdateMood();
+        UpdateOverlay();
 
         if (_isTransitioning)
         {
@@ -194,10 +211,12 @@ public partial class PetViewModel : ObservableObject, IDisposable
     /// </summary>
     public void SetPomodoroStatus(PomodoroPhase phase, TimeSpan remaining)
     {
+        _pomodoroPhase = phase;
         if (phase == PomodoroPhase.None)
         {
             IsPomodoroStatusVisible = false;
             PomodoroStatusText = string.Empty;
+            UpdateOverlay();
             return;
         }
 
@@ -205,6 +224,7 @@ public partial class PetViewModel : ObservableObject, IDisposable
         var label = phase == PomodoroPhase.Break ? "休息" : "专注";
         PomodoroStatusText = $"{label} {totalSeconds / 60:00}:{totalSeconds % 60:00}";
         IsPomodoroStatusVisible = true;
+        UpdateOverlay();
     }
 
     /// <summary>Uncertain 角标开关（App 每轮 StateEvaluated 驱动；不改姿态）。</summary>
@@ -248,10 +268,55 @@ public partial class PetViewModel : ObservableObject, IDisposable
     {
         _relaxed = relaxed;
         UpdateMood();
+        UpdateOverlay();
+    }
+
+    /// <summary>夜间模式：23:00–7:00 且没有番茄时显示睡姿；跨点由 1 分钟定时器驱动。</summary>
+    public void SetNightMode(bool night)
+    {
+        if (_night == night)
+        {
+            return;
+        }
+
+        _night = night;
+        UpdateOverlay();
     }
 
     private void UpdateMood() =>
         MoodState = _alert ? "Alert" : _relaxed ? "Relaxed" : "Calm";
+
+    // 覆盖层优先级：Alert（游离）> 番茄休息浇水 > 夜间睡姿；只盖图，不改姿态组
+    private void UpdateOverlay()
+    {
+        if (_alert)
+        {
+            IsOverlayVisible = false;
+            return;
+        }
+
+        PetVisualState? state = _relaxed
+            ? PetVisualState.Water
+            : _pomodoroPhase == PomodoroPhase.None && _night
+                ? PetVisualState.Sleep
+                : null;
+
+        if (state is { } overlay)
+        {
+            OverlayImage = _assets.Get(overlay);
+            IsOverlayVisible = true;
+        }
+        else
+        {
+            IsOverlayVisible = false;
+        }
+    }
+
+    private static bool IsNightNow()
+    {
+        var hour = DateTime.Now.Hour;
+        return hour >= 23 || hour < 7;
+    }
 
     public void Dispose()
     {
@@ -261,6 +326,7 @@ public partial class PetViewModel : ObservableObject, IDisposable
         _bloomTimer.Stop();
         _nudgeAutoCloseTimer.Stop();
         _suggestionAutoCloseTimer.Stop();
+        _nightTimer.Stop();
     }
 
     // 蔫：特殊迁移——back 层放 wilt_a、front 层放 wilt_b，由 Healthy→Wilted 迁移做交叉淡化

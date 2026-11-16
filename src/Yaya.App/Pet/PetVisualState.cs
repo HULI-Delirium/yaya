@@ -12,4 +12,10 @@ public enum PetVisualState
     WiltB = 3,
     Weeds = 4,
     Bloom = 5,
+
+    /// <summary>夜间/收尾形态：不改变 Core 状态，只作为覆盖层（23:00–7:00 且无番茄）。</summary>
+    Sleep = 6,
+
+    /// <summary>番茄休息形态：浇水/喝水覆盖层（替代只加大摇摆）。</summary>
+    Water = 7,
 }

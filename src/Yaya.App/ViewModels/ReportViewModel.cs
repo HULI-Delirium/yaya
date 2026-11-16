@@ -10,14 +10,18 @@ public partial class ReportViewModel : ObservableObject
     private readonly Action<int> _onStartTomorrow;
 
     public ReportViewModel(string line1, string line2, string line3,
-        int adviceMinutes, Action<int> onStartTomorrow)
+        int adviceMinutes, Action<int> onStartTomorrow, bool isEmpty = false)
     {
         Line1 = line1;
         Line2 = line2;
         Line3 = line3;
         _adviceMinutes = adviceMinutes;
         _onStartTomorrow = onStartTomorrow;
+        IsEmpty = isEmpty;
     }
+
+    /// <summary>今天既无专注分钟也无完成番茄：展示「无记录」插画，话术仍保留。</summary>
+    public bool IsEmpty { get; }
 
     [ObservableProperty]
     private string _line1;

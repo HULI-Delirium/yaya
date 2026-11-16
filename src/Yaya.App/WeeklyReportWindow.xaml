@@ -5,6 +5,9 @@
         Title="芽芽 · 本周报告" Width="460" Height="300"
         WindowStartupLocation="CenterScreen"
         ResizeMode="CanMinimize">
+    <Window.Background>
+        <ImageBrush ImageSource="/Assets/ui/week_card_bg.png" Stretch="UniformToFill" Opacity="0.55"/>
+    </Window.Background>
     <Window.Resources>
         <DataTemplate DataType="{x:Type vm:WeekDayNode}">
             <StackPanel HorizontalAlignment="Center" Margin="4,0">

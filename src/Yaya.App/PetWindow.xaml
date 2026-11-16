@@ -172,6 +172,35 @@
                     <!-- 交叉淡化双层：back=旧图（退场），front=新图（入场） -->
                     <Image x:Name="PetImageBack" Source="{Binding PetBackImage}" Stretch="Uniform" Opacity="0"/>
                     <Image x:Name="PetImageFront" Source="{Binding PetImage}" Stretch="Uniform"/>
+                    <!-- 覆盖层：夜间睡姿 / 番茄休息浇水；只淡入淡出，不参与姿态迁移 -->
+                    <Image x:Name="PetOverlayImage" Source="{Binding OverlayImage}" Stretch="Uniform"
+                           IsHitTestVisible="False">
+                        <Image.Style>
+                            <Style TargetType="Image">
+                                <Setter Property="Opacity" Value="0"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsOverlayVisible}" Value="True">
+                                        <DataTrigger.EnterActions>
+                                            <BeginStoryboard>
+                                                <Storyboard>
+                                                    <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                                     To="1" Duration="0:0:0.35"/>
+                                                </Storyboard>
+                                            </BeginStoryboard>
+                                        </DataTrigger.EnterActions>
+                                        <DataTrigger.ExitActions>
+                                            <BeginStoryboard>
+                                                <Storyboard>
+                                                    <DoubleAnimation Storyboard.TargetProperty="Opacity"
+                                                                     To="0" Duration="0:0:0.35"/>
+                                                </Storyboard>
+                                            </BeginStoryboard>
+                                        </DataTrigger.ExitActions>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Image.Style>
+                    </Image>
                 </Grid>
             </Grid>
         </Grid>

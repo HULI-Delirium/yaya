@@ -179,6 +179,19 @@ UI 窗口生命周期：设置窗按需创建（`_settingsWindow`），关闭后
 规则行模板里的 `Run.Text` 显式 `Mode=OneWay`：只读属性 + Run.Text 默认 TwoWay 会在有规则时抛
 `XamlParseException`（2026-10-29 日志确认并修复）。
 
+**美术资源与表现（art-v2，App 层）**：宠物 8 张（6 张状态图 + `pet_sleep` + `pet_water`）仍由
+`PetAssets` 三级回退（磁盘 > 内嵌 > 矢量占位）。睡姿/浇水是**覆盖层**，不进入 Core 状态机：
+`PetVisualState.Sleep/Water` 只用于取图；`PetViewModel` 按「Alert（隐藏）> 番茄休息浇水 >
+无番茄且 23:00–7:00 睡姿」选覆盖图，1 分钟定时器跨点切换，`PetWindow` 用独立 `Image` 淡入淡出，
+不改姿态组。空态 `empty_no_record` / `empty_no_history` / `empty_hidden` 与周卡背景
+`week_card_bg` 作为 WPF `Resource` 内嵌；exe/窗口/托盘图标为多尺寸 `app.ico` / `tray.ico`。
+番茄自然完成先切 Break 再发 `FocusCompleted`，避免 `StartBreak` 在 Focus 相位内触发
+`Interrupted` 而多写一条 `PomodoroAborted`。
+
+一键清空日志：`ClearLogFiles` 先 `Log.CloseAndFlush()` 释放 Serilog 文件句柄，再删
+`yaya-*.log`，`finally` 重建 logger；失败时返回 false，UI 明确提示「数据已清空、日志未删」
+并给出退出后手删路径，不把锁文件失败伪装成成功。
+
 **NFR 已在参考硬件上验证通过**（2026-10 发布演练）：AMD R7 9700X / Win11 专业版 / 32GB，
 单文件 exe 纯挂机 30 分钟：CPU 均值 0.56%（≤1%）、私有内存均值 140MB、工作集峰值 255.9MB（≤300MB）。
 数据出处与证据链：`docs/release-drill-2026-10.md` §5 与 `docs/drill/teammate-soak-2026-10-21.csv`

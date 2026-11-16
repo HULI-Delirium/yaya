@@ -52,6 +52,12 @@ public sealed class PomodoroService : IDisposable
         Begin(PomodoroPhase.Break, Math.Clamp(_breakMinutes(), 1, 120));
     }
 
+    // 专注自然走完后的相位切换：前一个番茄已经完成，不能再记一次“中断”
+    private void StartBreakAfterFocus()
+    {
+        Begin(PomodoroPhase.Break, Math.Clamp(_breakMinutes(), 1, 120), countInterruption: false);
+    }
+
     /// <summary>停止当前番茄；正在进行时触发 Interrupted。</summary>
     public void Stop()
     {
@@ -69,9 +75,9 @@ public sealed class PomodoroService : IDisposable
 
     public void Dispose() => _timer.Stop();
 
-    private void Begin(PomodoroPhase phase, int minutes)
+    private void Begin(PomodoroPhase phase, int minutes, bool countInterruption = true)
     {
-        if (CurrentPhase != PomodoroPhase.None)
+        if (countInterruption && CurrentPhase != PomodoroPhase.None)
         {
             Interrupted?.Invoke();   // 相位内重启：前一个番茄记中断
         }
@@ -94,8 +100,8 @@ public sealed class PomodoroService : IDisposable
 
         if (CurrentPhase == PomodoroPhase.Focus)
         {
+            StartBreakAfterFocus();   // 先切到休息，FocusCompleted 订阅者看到的是 Break
             FocusCompleted?.Invoke();
-            StartBreak();   // 自动进入休息
         }
         else if (CurrentPhase == PomodoroPhase.Break)
         {

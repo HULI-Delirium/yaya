@@ -82,6 +82,23 @@
             </StackPanel>
             <CheckBox Content="显示宠物（关闭后仍可从托盘恢复）" IsChecked="{Binding IsPetVisible}"
                       Margin="0,8,0,0" />
+            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsPetVisible}" Value="False">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </StackPanel.Style>
+                <Image Source="/Assets/ui/empty_hidden.png" Width="84" Height="63"
+                       Stretch="Uniform" VerticalAlignment="Center" />
+                <TextBlock Text="宠物已隐藏，记录仍在后台继续；可随时从托盘或这里恢复。"
+                           FontSize="11" Foreground="Gray" TextWrapping="Wrap" Width="260"
+                           VerticalAlignment="Center" Margin="6,0,0,0" />
+            </StackPanel>
             <CheckBox Content="宠物窗鼠标穿透（不可拖动，菜单也不可用）" IsChecked="{Binding IsClickThrough}"
                       Margin="0,8,0,0" />
             <StackPanel Orientation="Horizontal" Margin="0,10,0,0">

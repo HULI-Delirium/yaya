@@ -63,7 +63,8 @@ public partial class App : Application
     // 周报当天内存缓存（重复打开同周不重复聚合；不建 weekly 表）
     private (DateOnly weekStart, WeeklyReportData data)? _weeklyCache;
 
-    protected override void OnStartup(StartupEventArgs e)
+    /// <summary>日志器唯一配置入口：启动与「一键清空」后重建共用，避免两套模板漂移。</summary>
+    private static void ConfigureLogging()
     {
         Log.Logger = new LoggerConfiguration()
             .MinimumLevel.Debug()
@@ -73,6 +74,12 @@ public partial class App : Application
                 retainedFileCountLimit: 7,
                 outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff} [{Level:u3}] {Message:lj}{NewLine}{Exception}")
             .CreateLogger();
+    }
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        Directory.CreateDirectory(DataDir);
+        ConfigureLogging();
 
         // UI 异常兜底：至少留下日志并提示，不再静默闪退（窗口/菜单类问题优先在这里显形）
         DispatcherUnhandledException += OnDispatcherUnhandledException;
@@ -94,7 +101,7 @@ public partial class App : Application
             _trayToggleItem = (MenuItem)_trayIcon.ContextMenu.FindName("TrayToggleMonitoringItem")!;
             _trayPomodoroItem = (MenuItem)_trayIcon.ContextMenu.FindName("TrayPomodoroItem")!;
             _trayPetVisibilityItem = (MenuItem)_trayIcon.ContextMenu.FindName("TrayPetVisibilityItem")!;
-            Log.Information("托盘图标已加载（内嵌占位图标）");
+            Log.Information("托盘图标已加载（内嵌 ico）");
 
             _pomodoro = new PomodoroService(() => _settings.FocusMinutes, () => _settings.BreakMinutes);
             _rules = new RuleManager(DataDir);
@@ -422,9 +429,13 @@ public partial class App : Application
     {
         try
         {
+            // 显式展开变量并走 explorer.exe：避免 shell 把 %LOCALAPPDATA% 当关键词搜成搜索视图
+            var path = Environment.ExpandEnvironmentVariables(DataDir);
+            Directory.CreateDirectory(path);
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
             {
-                FileName = DataDir,
+                FileName = "explorer.exe",
+                Arguments = $"\"{path}\"",
                 UseShellExecute = true,
             });
         }
@@ -925,31 +936,66 @@ public partial class App : Application
         }
 
         _db?.ClearAllData();
-        ClearLogFiles();
-        Log.Warning("用户一键清空本地数据（设置保留）");
-        _trayIcon?.ShowBalloonTip("芽芽", "本地数据与日志已清空。", BalloonIcon.Info);
+        var logsCleared = ClearLogFiles();
+        Log.Warning("用户一键清空本地数据（设置保留），日志清理成功={LogsCleared}", logsCleared);
+        if (logsCleared)
+        {
+            _trayIcon?.ShowBalloonTip("芽芽", "本地数据与日志已清空。", BalloonIcon.Info);
+            return;
+        }
+
+        // 不把失败伪装成成功：日志可能含窗口标题，必须让用户知道并给出可执行的下一步
+        _trayIcon?.ShowBalloonTip("芽芽", "本地数据已清空，但日志文件仍被占用，未能删除。", BalloonIcon.Warning);
+        MessageBox.Show(
+            "本地数据已清空；但有日志文件正被占用，未能删除。\r\n" +
+            "请退出芽芽后手动删除 %LOCALAPPDATA%\\Yaya\\logs 下的 yaya-*.log。",
+            "芽芽", MessageBoxButton.OK, MessageBoxImage.Warning);
     }
 
-    // 清空范围扩展：yaya.db + logs；settings.json 保留（用户偏好，非采集数据）
-    private void ClearLogFiles()
+    // 清空范围扩展：yaya.db + logs；settings.json 保留（用户偏好，非采集数据）。
+    // Windows 不允许删除正在写入的日志，必须先关闭 Serilog 句柄，删完再重建。
+    private bool ClearLogFiles()
     {
+        var logsDir = Path.Combine(DataDir, "logs");
+        if (!Directory.Exists(logsDir))
+        {
+            return true;
+        }
+
+        Log.CloseAndFlush();
+        var allDeleted = true;
+        var failedCount = 0;
         try
         {
-            var logsDir = Path.Combine(DataDir, "logs");
-            if (!Directory.Exists(logsDir))
-            {
-                return;
-            }
-
             foreach (var file in Directory.GetFiles(logsDir, "yaya-*.log"))
             {
-                File.Delete(file);
+                try
+                {
+                    File.Delete(file);
+                }
+                catch (Exception)
+                {
+                    allDeleted = false;
+                    failedCount++;
+                    // 记录器已关闭，这里只累计；重建后再写一条汇总，避免异常信息丢失
+                }
             }
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            Log.Warning(ex, "日志文件清理失败（不影响数据库清空结果）");
+            allDeleted = false;
         }
+        finally
+        {
+            ConfigureLogging();
+        }
+
+        if (!allDeleted)
+        {
+            Log.Warning("日志清理未完成：{FailedCount} 个文件被占用或无法枚举", failedCount);
+        }
+
+        return allDeleted;
     }
 
     // ---------- 每日复盘 ----------
@@ -994,7 +1040,8 @@ public partial class App : Application
                 _pomodoro!.StartFocus(minutes);
                 Log.Information("明天开始：以 {Minutes} 分钟启动番茄", minutes);
                 window.Close();
-            });
+            },
+            data.FocusedMinutes == 0);
         window.Show();
         window.Activate();
     }
