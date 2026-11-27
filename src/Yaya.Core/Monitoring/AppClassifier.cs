@@ -79,6 +79,9 @@ public sealed class AppClassifier
     private static ClassificationResult FromRule(CategoryRule rule, ClassificationSource source)
     {
         var category = ToCategory(rule.Category);
+        // Ignore = 完全当不存在（ADR-0001 决策 4）：落到 Unknown + muted，
+        // 状态机 R7 判 Uncertain、不产生迁移，因此不写 events 行，
+        // 该段时间不计入专注/游离/纠正任何口径，取消忽略也不追溯。
         var muted = rule.Category == RuleCategory.Ignore;
         var reason = muted
             ? "你把它设为「不打扰」→ 不计入学习，也不提醒。"
