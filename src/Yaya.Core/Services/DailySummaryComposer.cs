@@ -1,12 +1,13 @@
 namespace Yaya.Core.Services;
 
 /// <summary>
-/// 每日复盘文案生成（纯函数，可单测）。
-/// 产品红线：复盘必须短——固定三句话，一句话一个信息点：
-///   1. 今日学习/游离时长事实；
-///   2. 一句针对性建议（按时长对比切换口径）；
-///   3. 纠正记录回执（让用户知道纠正被听见了）。
+/// 【已过时·旧口径】每日复盘文案生成（纯函数，可单测）。
+/// 生产链路**不再调用**：现由 <see cref="RuleReportWriter"/> 输出三句话
+/// （时长 / 最强时段 / 明天第一个动作），与 SRS FR-06 一致。
+/// 本类口径为「时长 / 建议 / 纠正回执」，仅保留作对照，勿新增调用（见 docs/decisions/ADR-0001）。
+/// 产品红线仍然有效：复盘必须短——固定三句话，一句话一个信息点。
 /// </summary>
+[Obsolete("旧口径（时长/建议/纠正回执），生产已改用 RuleReportWriter；仅为对照保留，勿新增调用。见 docs/decisions/ADR-0001。")]
 public static class DailySummaryComposer
 {
     public static string Compose(int focusedMinutes, int distractedMinutes, int correctionCount)
