@@ -6,6 +6,9 @@ namespace Yaya.Core.Monitoring;
 /// </summary>
 public sealed class FocusStateMachineOptions
 {
+    private const long MinCategorySwitchGraceMilliseconds = 3_000;
+    private const long MaxCategorySwitchGraceMilliseconds = 30_000;
+
     private long _idleThresholdMilliseconds = 120_000;
     private long _categorySwitchGraceMilliseconds = 8_000;
     private double _nudgeCooldownMinutes = 10;
@@ -27,7 +30,10 @@ public sealed class FocusStateMachineOptions
     public long CategorySwitchGraceMilliseconds
     {
         get => _categorySwitchGraceMilliseconds;
-        set => _categorySwitchGraceMilliseconds = RequirePositive(value, nameof(CategorySwitchGraceMilliseconds));
+        set => _categorySwitchGraceMilliseconds = value is >= MinCategorySwitchGraceMilliseconds and <= MaxCategorySwitchGraceMilliseconds
+            ? value
+            : throw new ArgumentOutOfRangeException(nameof(CategorySwitchGraceMilliseconds), value,
+                $"宽限期须在 {MinCategorySwitchGraceMilliseconds}–{MaxCategorySwitchGraceMilliseconds} 毫秒之间");
     }
 
     /// <summary>同类轻干预询问的最短间隔（分钟），默认 10 分钟（产品硬性要求）。TODO(校准)。</summary>

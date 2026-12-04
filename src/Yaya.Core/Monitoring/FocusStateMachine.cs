@@ -14,14 +14,14 @@ namespace Yaya.Core.Monitoring;
 /// </summary>
 public sealed class FocusStateMachine
 {
-    private readonly FocusStateMachineOptions _options;
+    private FocusStateMachineOptions _options;
     private readonly TimeProvider _clock;
 
     // 按询问类型分别记录上次询问时刻，实现“同类询问冷却期内不重复”
     private readonly Dictionary<NudgeKind, DateTimeOffset> _lastNudgeAt = new();
 
     private AppCategory? _lastCategory;         // null = 尚未采到第一个样本
-    private DateTimeOffset _categoryChangedAt;  // 上次类别变化时刻（注入时钟时间）
+    private DateTimeOffset? _categoryChangedAt; // null = 尚未发生过真实类别切换
     private DateTimeOffset? _microRestartUntil; // 微重启窗口结束时刻；null = 不在窗口内
 
     public FocusState Current { get; private set; } = FocusState.Uncertain;
@@ -38,6 +38,10 @@ public sealed class FocusStateMachine
         _options = options ?? new FocusStateMachineOptions();
         _clock = clock ?? TimeProvider.System;
     }
+
+    /// <summary>替换下一次采样使用的配置，不重置类别切换、冷却或微重启的计时。</summary>
+    public void ApplyOptions(FocusStateMachineOptions options) =>
+        _options = options ?? throw new ArgumentNullException(nameof(options));
 
     /// <summary>喂入一次观测，返回本轮迁移结果（含询问门控决策）。</summary>
     public FocusTransition Evaluate(in Observation sample)
@@ -97,12 +101,10 @@ public sealed class FocusStateMachine
             return FocusState.Uncertain;
         }
 
-        // R2：跟踪类别切换。首个样本不算“刚切换”（把变化时刻前拨一个宽限期，立即按正常规则判定）；
-        // 之后的每次类别变化都重新起算宽限期
+        // R2：首个样本只建立基线，不开始宽限期；之后按真实切换时刻与当前配置判定。
         if (_lastCategory is null)
         {
             _lastCategory = sample.Category;
-            _categoryChangedAt = now - TimeSpan.FromMilliseconds(_options.CategorySwitchGraceMilliseconds);
         }
         else if (_lastCategory != sample.Category)
         {
@@ -110,7 +112,8 @@ public sealed class FocusStateMachine
             _categoryChangedAt = now;
         }
 
-        if (now - _categoryChangedAt < TimeSpan.FromMilliseconds(_options.CategorySwitchGraceMilliseconds))
+        if (_categoryChangedAt is { } changedAt
+            && now - changedAt < TimeSpan.FromMilliseconds(_options.CategorySwitchGraceMilliseconds))
         {
             return FocusState.Uncertain;
         }

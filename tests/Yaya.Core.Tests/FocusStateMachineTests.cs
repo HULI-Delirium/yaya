@@ -16,11 +16,10 @@ public class FocusStateMachineTests
         public override DateTimeOffset GetUtcNow() => UtcNowValue;
     }
 
-    // 冷却/纠正类测试用：把“前台切换宽限期”压到 1 毫秒，避免干扰被测逻辑；
-    // 凡是切换了类别的相邻两次 Evaluate，时钟至少推进 2 毫秒即可视为宽限已过
+    // 冷却/纠正类测试使用最短合法宽限期；通过假时钟推进，不需实际等待。
     private static FocusStateMachineOptions FastOptions => new()
     {
-        CategorySwitchGraceMilliseconds = 1,
+        CategorySwitchGraceMilliseconds = 3_000,
     };
 
     private static FocusStateMachine CreateMachine(FakeClock clock, FocusStateMachineOptions? options = null) =>
@@ -199,14 +198,86 @@ public class FocusStateMachineTests
         var machine = CreateMachine(clock, FastOptions);
 
         machine.Evaluate(new Observation(AppCategory.Entertainment, 0));    // Distracted
-        clock.UtcNowValue += TimeSpan.FromMilliseconds(2);
+        clock.UtcNowValue += TimeSpan.FromSeconds(3);
         var mid = machine.Evaluate(new Observation(AppCategory.Study, 0));  // 刚切换 → Uncertain
-        clock.UtcNowValue += TimeSpan.FromMilliseconds(2);
+        clock.UtcNowValue += TimeSpan.FromSeconds(3);
         var t = machine.Evaluate(new Observation(AppCategory.Study, 0));    // 宽限已过
 
         Assert.Equal(FocusState.Uncertain, mid.To);
         Assert.Equal(FocusState.Uncertain, t.From);
         Assert.Equal(FocusState.Focused, t.To);
+    }
+
+    [Theory]
+    [InlineData(3_000L, FocusState.Distracted, true)]
+    [InlineData(30_000L, FocusState.Uncertain, false)]
+    public void ApplyOptions_切换后五秒修改宽限期_从真实切换时刻按新值判断(
+        long graceMs, FocusState expected, bool shouldNudge)
+    {
+        var clock = new FakeClock();
+        var machine = CreateMachine(clock);
+        machine.Evaluate(new Observation(AppCategory.Study, 0));
+        var entertainment = new Observation(AppCategory.Entertainment, 0);
+        machine.Evaluate(entertainment);
+        clock.UtcNowValue += TimeSpan.FromSeconds(5);
+
+        machine.ApplyOptions(new FocusStateMachineOptions { CategorySwitchGraceMilliseconds = graceMs });
+        Assert.Equal(FocusState.Uncertain, machine.Current); // 改设置本身不触发迁移
+        var next = machine.Evaluate(entertainment);
+        Assert.Equal(expected, next.To);
+        Assert.Equal(shouldNudge, next.ShouldNudge);
+
+        if (graceMs == 30_000)
+        {
+            clock.UtcNowValue += TimeSpan.FromSeconds(25); // 距真正切换恰 30s，距改设置仅 25s
+            Assert.Equal(FocusState.Distracted, machine.Evaluate(entertainment).To);
+        }
+    }
+
+    [Fact]
+    public void ApplyOptions_首样本后从未切换类别_加长宽限不回到不确定()
+    {
+        var machine = CreateMachine(new FakeClock());
+        var study = new Observation(AppCategory.Study, 0);
+        Assert.Equal(FocusState.Focused, machine.Evaluate(study).To);
+
+        machine.ApplyOptions(new FocusStateMachineOptions { CategorySwitchGraceMilliseconds = 30_000 });
+        Assert.Equal(FocusState.Focused, machine.Evaluate(study).To);
+    }
+
+    [Fact]
+    public void ApplyOptions_改宽限期_微重启和同类冷却仍按原截止时间()
+    {
+        var clock = new FakeClock();
+        var machine = CreateMachine(clock);
+        var entertainment = new Observation(AppCategory.Entertainment, 0);
+        Assert.True(machine.Evaluate(entertainment).ShouldNudge);
+        machine.MarkEscape();
+        clock.UtcNowValue += TimeSpan.FromMinutes(1);
+
+        machine.ApplyOptions(new FocusStateMachineOptions { CategorySwitchGraceMilliseconds = 30_000 });
+        Assert.True(machine.InMicroRestart);
+        var during = machine.Evaluate(entertainment);
+        Assert.Equal(FocusState.Uncertain, during.To);
+        Assert.False(during.ShouldNudge);
+        clock.UtcNowValue += TimeSpan.FromMinutes(1);
+        Assert.False(machine.InMicroRestart);
+        var after = machine.Evaluate(entertainment);
+        Assert.Equal(FocusState.Distracted, after.To);
+        Assert.False(after.ShouldNudge);
+        clock.UtcNowValue += TimeSpan.FromMinutes(8);
+        machine.MarkAsValid();
+        Assert.True(machine.Evaluate(entertainment).ShouldNudge);
+    }
+
+    [Theory]
+    [InlineData(2_999L)]
+    [InlineData(30_001L)]
+    public void Options_宽限期超出闭区间_拒绝赋值并保留原值(long invalidMs)
+    {
+        var options = new FocusStateMachineOptions();
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.CategorySwitchGraceMilliseconds = invalidMs);
+        Assert.Equal(8_000, options.CategorySwitchGraceMilliseconds);
     }
 
     // ---------- 询问门控：持续不重复 / 冷却期内不重复 / 冷却后可恢复 ----------
@@ -381,9 +452,9 @@ public class FocusStateMachineTests
         var machine = CreateMachine(clock, FastOptions);
 
         Assert.Equal(FocusState.Distracted, machine.Evaluate(new Observation(AppCategory.Entertainment, 0)).To);
-        clock.UtcNowValue += TimeSpan.FromMilliseconds(2);   // 类别切换：先落宽限
+        clock.UtcNowValue += TimeSpan.FromSeconds(3);   // 类别切换：先落宽限
         Assert.Equal(FocusState.Uncertain, machine.Evaluate(new Observation(AppCategory.Study, 0)).To);
-        clock.UtcNowValue += TimeSpan.FromMilliseconds(2);   // 宽限 settle 后恢复判定
+        clock.UtcNowValue += TimeSpan.FromSeconds(3);   // 宽限 settle 后恢复判定
         Assert.Equal(FocusState.Focused, machine.Evaluate(new Observation(AppCategory.Study, 0)).To);
     }
 
