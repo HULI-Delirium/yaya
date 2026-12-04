@@ -223,6 +223,40 @@ public class AppClassifierTests
             classifier.Classify("chrome", "第 3 章 线性表 - 补充").Source);
     }
 
+    private const string PrivateTitle = "【考研数学】第三章";
+
+    [Theory]
+    [InlineData("example_game", "私人笔记", ClassificationSource.UserProcess, "按你设置的应用规则判断")]
+    [InlineData("chrome", PrivateTitle, ClassificationSource.UserTitle, "按你设置的标题规则判断")]
+    [InlineData("DeepSeek Harness", "私人笔记", ClassificationSource.BuiltinProcess, "按内置应用清单判断")]
+    [InlineData("chrome", "YouTube", ClassificationSource.BuiltinSite, "按内置站点清单判断")]
+    [InlineData("chrome", "私人笔记", ClassificationSource.BrowserFallback, "未识别这个网页，先不判断")]
+    [InlineData("unlisted_app", "私人笔记", ClassificationSource.Unknown, "未识别这个应用，先不判断")]
+    [InlineData(null, "私人笔记", ClassificationSource.Unknown, "没有前台应用信息，先不判断")]
+    [InlineData("muted_app", "私人笔记", ClassificationSource.UserProcess, "你已设为不打扰")]
+    public void Classify_分类原因是固定短句_不复述标题或进程名(
+        string? process, string title, ClassificationSource source, string expectedReason)
+    {
+        var classifier = new AppClassifier(new[]
+        {
+            ProcessRule("example_game", RuleCategory.Entertainment),
+            ProcessRule("muted_app", RuleCategory.Ignore),
+            // 规则值就等于完整窗口标题：即便没有直接引用标题，拼接规则值也会泄露它。
+            TitleRule(PrivateTitle, RuleCategory.Study, RuleMatch.Exact),
+        });
+
+        var result = classifier.Classify(process, title);
+
+        Assert.Equal(source, result.Source);
+        Assert.DoesNotContain(title, result.Reason);
+        if (process is not null)
+        {
+            Assert.DoesNotContain(process, result.Reason);
+        }
+        Assert.InRange(result.Reason.Length, 1, 20);
+        Assert.Equal(expectedReason, result.Reason);
+    }
+
     [Fact]
     public void Sanitize_保持顺序并丢弃非法项()
     {

@@ -26,7 +26,7 @@ public sealed class AppClassifier
         var process = RuleText.Normalize(processName);
         if (process.Length == 0)
         {
-            return ClassificationResult.Unknown("没有前台进程名，无法判断。");
+            return ClassificationResult.Unknown("没有前台应用信息，先不判断");
         }
 
         foreach (var rule in _processRules)
@@ -57,7 +57,7 @@ public sealed class AppClassifier
         if (AppCatalog.TryGetBuiltinProcessCategory(process, out var builtin))
         {
             return new ClassificationResult(builtin, ClassificationSource.BuiltinProcess, null, null, false,
-                $"内置映射：{process} → {CategoryLabel(builtin)}");
+                "按内置应用清单判断");
         }
 
         if (isBrowser)
@@ -66,14 +66,14 @@ public sealed class AppClassifier
             {
                 return new ClassificationResult(site.Category, ClassificationSource.BuiltinSite, null,
                     site.Keyword, false,
-                    $"浏览器标题命中站点「{site.Keyword}」→ {CategoryLabel(site.Category)}");
+                    "按内置站点清单判断");
             }
 
             return new ClassificationResult(AppCategory.Unknown, ClassificationSource.BrowserFallback, null, null, false,
-                "浏览器标题未命中任何站点词 → 未知（不猜）。");
+                "未识别这个网页，先不判断");
         }
 
-        return ClassificationResult.Unknown("进程名不在内置表，也不是浏览器 → 不判断、不提醒。");
+        return ClassificationResult.Unknown("未识别这个应用，先不判断");
     }
 
     private static ClassificationResult FromRule(CategoryRule rule, ClassificationSource source)
@@ -83,9 +83,10 @@ public sealed class AppClassifier
         // 状态机 R7 判 Uncertain、不产生迁移，因此不写 events 行，
         // 该段时间不计入专注/游离/纠正任何口径，取消忽略也不追溯。
         var muted = rule.Category == RuleCategory.Ignore;
-        var reason = muted
-            ? "你把它设为「不打扰」→ 不计入学习，也不提醒。"
-            : $"命中你的规则：{TargetLabel(rule.Target)} = {rule.Value} → {CategoryLabel(category)}";
+        // 规则值可能就是完整的窗口标题，原因只说明判断依据，不回显输入。
+        var reason = muted ? "你已设为不打扰"
+            : source == ClassificationSource.UserProcess ? "按你设置的应用规则判断"
+            : "按你设置的标题规则判断";
         return new ClassificationResult(category, source, rule.Id, null, muted, reason);
     }
 
@@ -103,17 +104,5 @@ public sealed class AppClassifier
         RuleCategory.Entertainment => AppCategory.Entertainment,
         RuleCategory.Social => AppCategory.Social,
         _ => AppCategory.Unknown,   // Ignore 与未定义值都按不打扰处理
-    };
-
-    private static string TargetLabel(RuleTarget target) =>
-        target == RuleTarget.Process ? "进程名" : "标题";
-
-    private static string CategoryLabel(AppCategory category) => category switch
-    {
-        AppCategory.Study => "学习",
-        AppCategory.Utility => "工具",
-        AppCategory.Entertainment => "娱乐",
-        AppCategory.Social => "社交",
-        _ => "未知",
     };
 }
