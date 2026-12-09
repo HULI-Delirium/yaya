@@ -497,4 +497,30 @@ public class FocusStateMachineTests
         Assert.Throws<ArgumentOutOfRangeException>(() => options.NudgeCooldownMinutes = 0);
         Assert.Throws<ArgumentOutOfRangeException>(() => options.MicroRestartMinutes = -2);
     }
+
+    [Fact]
+    public void SetCategorySwitchGraceMilliseconds_只改宽限期_其它阈值与原实例保持不变()
+    {
+        var clock = new FakeClock();
+        var options = new FocusStateMachineOptions { IdleThresholdMilliseconds = 5_000 };
+        var machine = CreateMachine(clock, options);
+        var study = new Observation(AppCategory.Study, 0);
+        var entertainment = new Observation(AppCategory.Entertainment, 0);
+
+        Assert.Equal(FocusState.Focused, machine.Evaluate(study).To);      // 首样本建立基线
+        clock.UtcNowValue += TimeSpan.FromSeconds(8);                      // 等满默认 8s 宽限
+        Assert.Equal(FocusState.Focused, machine.Evaluate(study).To);
+
+        Assert.Equal(FocusState.Uncertain, machine.Evaluate(entertainment).To); // 切类进宽限
+        clock.UtcNowValue += TimeSpan.FromSeconds(8);
+        Assert.Equal(FocusState.Distracted, machine.Evaluate(entertainment).To); // 宽限已过
+
+        clock.UtcNowValue += TimeSpan.FromSeconds(5);                      // 距真实切类 13s
+        machine.SetCategorySwitchGraceMilliseconds(30_000);
+        Assert.Equal(FocusState.Uncertain, machine.Evaluate(entertainment).To);
+
+        clock.UtcNowValue += TimeSpan.FromSeconds(17);                     // 距真实切类 30s
+        Assert.Equal(FocusState.Distracted, machine.Evaluate(entertainment).To);
+        Assert.Equal(5_000, options.IdleThresholdMilliseconds);            // 未整体替换 options
+    }
 }

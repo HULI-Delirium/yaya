@@ -39,9 +39,17 @@ public sealed class FocusStateMachine
         _clock = clock ?? TimeProvider.System;
     }
 
-    /// <summary>替换下一次采样使用的配置，不重置类别切换、冷却或微重启的计时。</summary>
+    /// <summary>
+    /// 整体替换下一次采样使用的配置，不重置类别切换、冷却或微重启的计时。
+    /// 注意：传入的是新实例时，未显式赋值的项会回到默认值；只调宽限期请用
+    /// <see cref="SetCategorySwitchGraceMilliseconds"/>。
+    /// </summary>
     public void ApplyOptions(FocusStateMachineOptions options) =>
         _options = options ?? throw new ArgumentNullException(nameof(options));
+
+    /// <summary>只更新类别切换宽限期，其余配置与全部计时保持不变（设置页热更新入口）。</summary>
+    public void SetCategorySwitchGraceMilliseconds(long milliseconds) =>
+        _options.CategorySwitchGraceMilliseconds = milliseconds;
 
     /// <summary>喂入一次观测，返回本轮迁移结果（含询问门控决策）。</summary>
     public FocusTransition Evaluate(in Observation sample)
