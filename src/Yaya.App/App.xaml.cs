@@ -45,6 +45,7 @@ public partial class App : Application
     private PetWindow? _petWindow;
     private AppSettings? _settings;
     private RuleManager? _rules;
+    private FocusStateMachineOptions? _stateOptions;
     private AppRulesViewModel? _appRules;
     private MenuItem? _trayToggleItem;
     private MenuItem? _trayPomodoroItem;
@@ -115,6 +116,7 @@ public partial class App : Application
                 onNudgeDisplayChanged: ApplyNudgeDisplay,
                 onClickThroughChanged: ApplyClickThrough,
                 onPomodoroMinutesChanged: ApplyPomodoroMinutes,
+                onCategoryGraceChanged: ApplyCategorySwitchGrace,
                 clearData: ConfirmClearData,
                 exportJson: ExportJson,
                 exportCsv: ExportCsv,
@@ -124,8 +126,12 @@ public partial class App : Application
                 onDiagnosticLoggingChanged: ApplyDiagnosticLogging,
                 openWindowPicker: OpenWindowPicker,
                 appRules: _appRules);
+            _stateOptions = new FocusStateMachineOptions
+            {
+                CategorySwitchGraceMilliseconds = ClampGraceSeconds(_settings.CategorySwitchGraceSeconds) * 1000L,
+            };
             loop = new MonitoringLoop(_db, _viewModel, () => _pomodoro.CurrentPhase,
-                new AppClassifier(_rules.Current));
+                new AppClassifier(_rules.Current), _stateOptions);
             loop.UpdateDiagnosticLogging(_settings.DiagnosticLogging);
             _loop = loop;
 
@@ -221,6 +227,7 @@ public partial class App : Application
             _viewModel.IsNudgeEnabled = _settings.NudgeEnabled;
             _viewModel.IsPetVisible = _settings.PetVisible;
             _viewModel.NudgeDailyLimitText = _settings.NudgeDailyLimit.ToString();
+            _viewModel.CategorySwitchGraceSeconds = ClampGraceSeconds(_settings.CategorySwitchGraceSeconds);
             _viewModel.IsQuietHoursEnabled = _settings.QuietHoursEnabled;
             _viewModel.QuietStartText = _settings.QuietStart;
             _viewModel.QuietEndText = _settings.QuietEnd;
@@ -378,6 +385,23 @@ public partial class App : Application
         _settings.Save(DataDir);
         RefreshPomodoroUi();   // 空闲时菜单「开始专注 N 分钟」跟随新时长
         Log.Information("番茄时长 -> 专注 {Focus}min / 休息 {Break}min", focusMinutes, breakMinutes);
+    }
+
+    /// <summary>宽限期夹紧到 Core 允许的闭区间（3–30 秒），旧设置或手改文件都不至于让启动失败。</summary>
+    private static int ClampGraceSeconds(int seconds) => Math.Clamp(seconds, 3, 30);
+
+    private void ApplyCategorySwitchGrace(int seconds)
+    {
+        if (_settings is null)
+        {
+            return;
+        }
+
+        var clamped = ClampGraceSeconds(seconds);
+        _settings.CategorySwitchGraceSeconds = clamped;
+        _settings.Save(DataDir);
+        _loop?.SetCategorySwitchGraceSeconds(clamped);
+        Log.Information("切换宽限期 -> {Seconds}s", clamped);
     }
 
     private void ApplyDiagnosticLogging(bool enabled)

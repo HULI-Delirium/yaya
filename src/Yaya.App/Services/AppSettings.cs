@@ -34,6 +34,9 @@ public sealed class AppSettings
     /// <summary>免打扰时段开关（默认开，23:00–07:00；时段内不弹轻问气泡）。</summary>
     public bool QuietHoursEnabled { get; set; } = true;
 
+    /// <summary>类别切换宽限期（秒，3–30，应用时夹紧）：切类后先观察，期间判为不确定。</summary>
+    public int CategorySwitchGraceSeconds { get; set; } = 8;
+
     /// <summary>免打扰开始时刻（HH:mm；支持跨零点，如 23:00–07:00）。</summary>
     public string QuietStart { get; set; } = "23:00";
 

@@ -55,13 +55,14 @@ public sealed class MonitoringLoop : IDisposable
         YayaDb db,
         MainViewModel viewModel,
         Func<PomodoroPhase>? phaseProvider = null,
-        AppClassifier? classifier = null)
+        AppClassifier? classifier = null,
+        FocusStateMachineOptions? stateOptions = null)
     {
         _db = db;
         _viewModel = viewModel;
         _phaseProvider = phaseProvider ?? (() => PomodoroPhase.None);
         _classifier = classifier ?? AppClassifier.BuiltinOnly;
-        _machine = new FocusStateMachine();
+        _machine = new FocusStateMachine(stateOptions);
         _machine.StateChanged += OnMachineStateChanged;
         _timer = new DispatcherTimer
         {
@@ -91,6 +92,10 @@ public sealed class MonitoringLoop : IDisposable
 
     /// <summary>诊断开关：开启后才把窗口标题写入本地日志（默认关闭，红线）。</summary>
     public void UpdateDiagnosticLogging(bool enabled) => _diagnosticLogging = enabled;
+
+    /// <summary>设置页热更新：只改切换宽限期，下一轮采样生效，不打断冷却与微重启。</summary>
+    public void SetCategorySwitchGraceSeconds(int seconds) =>
+        _machine.SetCategorySwitchGraceMilliseconds(seconds * 1000L);
 
     public void Start()
     {

@@ -17,6 +17,7 @@ public partial class MainViewModel : ObservableObject
     private readonly Action<int, bool, string, string> _onNudgeDisplayChanged;   // limit, quietEnabled, start, end
     private readonly Action<bool> _onClickThroughChanged;
     private readonly Action<int, int> _onPomodoroMinutesChanged;
+    private readonly Action<int> _onCategoryGraceChanged;
     private readonly Action _clearData;
     private readonly Action _exportJson;
     private readonly Action _exportCsv;
@@ -33,6 +34,7 @@ public partial class MainViewModel : ObservableObject
         Action<int, bool, string, string> onNudgeDisplayChanged,
         Action<bool> onClickThroughChanged,
         Action<int, int> onPomodoroMinutesChanged,
+        Action<int> onCategoryGraceChanged,
         Action clearData,
         Action exportJson,
         Action exportCsv,
@@ -52,6 +54,7 @@ public partial class MainViewModel : ObservableObject
         _onNudgeDisplayChanged = onNudgeDisplayChanged;
         _onClickThroughChanged = onClickThroughChanged;
         _onPomodoroMinutesChanged = onPomodoroMinutesChanged;
+        _onCategoryGraceChanged = onCategoryGraceChanged;
         _clearData = clearData;
         _exportJson = exportJson;
         _exportCsv = exportCsv;
@@ -80,6 +83,13 @@ public partial class MainViewModel : ObservableObject
     /// <summary>每日轻问展示上限输入（1–10，非法值不回调）。</summary>
     [ObservableProperty]
     private string _nudgeDailyLimitText = "3";
+
+    /// <summary>类别切换宽限期（秒，3–30）：切类后先观察，期间判为不确定。</summary>
+    [ObservableProperty]
+    private int _categorySwitchGraceSeconds = 8;
+
+    /// <summary>宽限期可选值（3–30 秒），供设置页下拉框使用。</summary>
+    public IReadOnlyList<int> CategorySwitchGraceOptions { get; } = Enumerable.Range(3, 28).ToArray();
 
     /// <summary>免打扰时段开关。</summary>
     [ObservableProperty]
@@ -160,6 +170,8 @@ public partial class MainViewModel : ObservableObject
     partial void OnIsPetVisibleChanged(bool value) => _onPetVisibleChanged(value);
 
     partial void OnNudgeDailyLimitTextChanged(string value) => NotifyNudgeDisplay();
+
+    partial void OnCategorySwitchGraceSecondsChanged(int value) => _onCategoryGraceChanged(value);
 
     partial void OnIsQuietHoursEnabledChanged(bool value) => NotifyNudgeDisplay();
 

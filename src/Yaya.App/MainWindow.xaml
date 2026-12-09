@@ -71,6 +71,14 @@
                 <TextBox Text="{Binding NudgeDailyLimitText, UpdateSourceTrigger=PropertyChanged}" Width="40" />
                 <TextBlock Text=" 次（1–10）" VerticalAlignment="Center" />
             </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                <TextBlock Text="切换宽限期：" VerticalAlignment="Center" />
+                <ComboBox Width="72" Height="22" FontSize="11"
+                          ItemsSource="{Binding CategorySwitchGraceOptions}"
+                          SelectedItem="{Binding CategorySwitchGraceSeconds, Mode=TwoWay}" />
+                <TextBlock Text=" 秒（3–30，切类后先观察，期间不判定）"
+                           VerticalAlignment="Center" Foreground="Gray" />
+            </StackPanel>
             <CheckBox Content="免打扰时段（时段内不弹气泡）" IsChecked="{Binding IsQuietHoursEnabled}"
                       Margin="0,8,0,0" />
             <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
